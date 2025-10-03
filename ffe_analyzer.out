@@ -1,0 +1,104 @@
+┌─ [tid 120018] ALLOCATION START ─────────────────────────
+│  Root: 5 | Size: 134217728 bytes
+│  Flags: 0x1 | Empty size: 0
+│    ✓ Trying BG [298844160] flags=0x1 (hinted)
+│    ✗ Skip: BG_DO_ALLOCATION_FAILED | BG [298844160] | info=0x1 (was hinted)
+│    ✓ Trying BG [1372585984] flags=0x1
+│    ✗ Skip: BG_SIZE_CLASS_MISMATCH | BG [1372585984]
+│  → Loop 1 started
+│    ✓ Trying BG [13631488] flags=0x1
+│    ✗ Skip: BG_SIZE_CLASS_MISMATCH | BG [13631488] | info=0x2
+│    ✓ Trying BG [298844160] flags=0x1
+│    ✗ Skip: BG_DO_ALLOCATION_FAILED | BG [298844160] | info=0x1
+│    ✓ Trying BG [1372585984] flags=0x1
+│    ✗ Skip: BG_SIZE_CLASS_MISMATCH | BG [1372585984]
+│  → Loop 2 started
+│    ✓ Trying BG [13631488] flags=0x1
+│    ✗ Skip: BG_SIZE_CLASS_MISMATCH | BG [13631488] | info=0x2
+│    ✓ Trying BG [298844160] flags=0x1
+│    ✗ Skip: BG_DO_ALLOCATION_FAILED | BG [298844160] | info=0x1
+│    ✓ Trying BG [1372585984] flags=0x1
+└─ [tid 120018] SUCCESS after 28 µs ────────────────────
+   Allocated: [1372585984 + 134217728 bytes] from BG 1372585984
+   Flags: 0x1 | Loop: 2 | Skipped: 7 BGs | Root: 5
+   Size class: 3 | BG size class: 3
+
+┌─ [292682] ALLOCATION START ─────────────────────────
+│  Root: 5 | Size: 1048576 bytes
+│  Flags: 0x1 | Empty size: 0
+│  → Loop 0 (CACHING_NOWAIT) started
+│    ✓ Trying BG [13631488] flags=0x1
+│    ✗ Skip: BG_SIZE_CLASS_MISMATCH | BG [13631488]
+│    ✓ Trying BG [298844160] flags=0x1
+│    ✗ Skip: BG_SIZE_CLASS_MISMATCH | BG [298844160]
+│  → Loop 1 (CACHING_WAIT) started
+│    ✓ Trying BG [13631488] flags=0x1
+│    ✗ Skip: BG_SIZE_CLASS_MISMATCH | BG [13631488]
+│    ✓ Trying BG [13631488] flags=0x1
+│    ✗ Skip: BG_SIZE_CLASS_MISMATCH | BG [13631488] | info=0x1
+│    ✓ Trying BG [298844160] flags=0x1
+│    ✗ Skip: BG_SIZE_CLASS_MISMATCH | BG [298844160]
+│  → Loop 1 (CACHING_WAIT) started
+│    ✓ Trying BG [13631488] flags=0x1
+│    ✗ Skip: BG_SIZE_CLASS_MISMATCH | BG [13631488] | info=0x1
+│    ✓ Trying BG [298844160] flags=0x1
+│    ✗ Skip: BG_SIZE_CLASS_MISMATCH | BG [298844160]
+│  → Loop 2 (UNSET_SIZE_CLASS) started
+│    ✓ Trying BG [13631488] flags=0x1
+│    ✗ Skip: BG_SIZE_CLASS_MISMATCH | BG [13631488] | info=0x1
+│    ✓ Trying BG [298844160] flags=0x1
+└─ [292682] SUCCESS after 63 µs ────────────────────
+   Allocated: [298844160 + 1048576 bytes] from BG [298844160]
+   Flags: 0x1 | Loop: 2 (UNSET_SIZE_CLASS) | Skipped: 8 BGs
+   Root: 5 | Size class: 2 | BG size class: 2
+
+┌─ [12167] ALLOCATION START ─────────────────────────
+│  Root: 2 | Size: 16384 bytes
+│  Flags: 0x24 | Empty size: 0
+│    ✓ Trying BG [30408704] flags=0x24 (hinted)
+└─ [12167] SUCCESS after 6 µs ────────────────────
+   Allocated: [30605312 + 16384 bytes] from BG [30408704]
+   Flags: 0x24 | Loop: 0 (CACHING_NOWAIT) | Skipped: 0 BGs
+   Root: 2 | Size class: 1 | BG size class: 0 | Was hinted
+
+...
+^C
+═══════════════════════════════════════════════════
+Summary:
+═══════════════════════════════════════════════════
+
+Skip reasons encountered:
+  BG_REMOVING                   : 1
+  BG_READ_ONLY                  : 6
+  BG_SIZE_CLASS_MISMATCH        : 21
+  BG_DO_ALLOCATION_FAILED       : 28
+
+Successful allocations by loop:
+  Loop 0 (CACHING_NOWAIT      ): 377
+  Loop 1 (CACHING_WAIT        ): 14
+  Loop 2 (UNSET_SIZE_CLASS    ): 7
+
+Successful allocation sizes (bytes):
+@success_size:
+[4K, 8K)               2 |                                                    |
+[8K, 16K)              2 |                                                    |
+[16K, 32K)           231 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[32K, 64K)           160 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@                |
+[64K, 128K)            0 |                                                    |
+[128K, 256K)           0 |                                                    |
+[256K, 512K)           0 |                                                    |
+[512K, 1M)             0 |                                                    |
+[1M, 2M)               3 |                                                    |
+
+
+Successful allocation times (µs):
+@success_time:
+[2, 4)               173 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[4, 8)               114 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@                  |
+[8, 16)               62 |@@@@@@@@@@@@@@@@@@                                  |
+[16, 32)              33 |@@@@@@@@@                                           |
+[32, 64)               8 |@@                                                  |
+[64, 128)              5 |@                                                   |
+[128, 256)             3 |                                                    |
+
+

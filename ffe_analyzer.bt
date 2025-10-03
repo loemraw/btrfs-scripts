@@ -1,0 +1,196 @@
+#!/usr/bin/env bpftrace
+
+BEGIN {
+    printf("Tracing btrfs find_free_extent allocation cycles...\n");
+    printf("Hit Ctrl-C to end.\n\n");
+    
+    @skip_reason[0] = "BG_REMOVING";
+    @skip_reason[1] = "BG_READ_ONLY";
+    @skip_reason[2] = "BG_WRONG_SPACE_INFO";
+    @skip_reason[3] = "BG_WRONG_FLAGS";
+    @skip_reason[4] = "BG_NOT_CACHED";
+    @skip_reason[5] = "BG_CACHE_ERROR";
+    @skip_reason[6] = "BG_SIZE_CLASS_MISMATCH";
+    @skip_reason[7] = "BG_DO_ALLOCATION_FAILED";
+    @skip_reason[8] = "BG_SEARCH_BOUNDS";
+    @skip_reason[9] = "BG_ADD_RESERVED_FAILED";
+}
+
+/* Start of allocation attempt */
+tracepoint:btrfs:btrfs_find_free_extent
+{
+    $id = tid;
+    @alloc_start[$id] = nsecs;
+    @alloc_size[$id] = args->num_bytes;
+    @alloc_flags[$id] = args->flags;
+    @alloc_root[$id] = args->root_objectid;
+    @skip_count[$id] = 0;
+    @loop_count[$id] = 0;
+    
+    printf("┌─ [tid %lu] ALLOCATION START ─────────────────────────\n", $id);
+    printf("│  Root: %llu | Size: %llu bytes\n", 
+           args->root_objectid,
+           args->num_bytes);
+    printf("│  Flags: 0x%llx | Empty size: %llu\n", 
+           args->flags, 
+           args->empty_size);
+}
+
+/* Search loop iteration */
+tracepoint:btrfs:btrfs_find_free_extent_search_loop
+{
+    $id = tid;
+    if (@alloc_start[$id] > 0) {
+        @loop_count[$id] = args->loop;
+        printf("│  → Loop %d started\n", args->loop);
+    }
+}
+
+/* Block group candidate */
+tracepoint:btrfs:btrfs_find_free_extent_have_block_group
+{
+    $id = tid;
+    if (@alloc_start[$id] > 0) {
+        printf("│    ✓ Trying BG [%llu] flags=0x%llx %s\n",
+               args->bg_start,
+               args->bg_flags,
+               args->hinted ? "(hinted)" : "");
+    }
+}
+
+/* Block group skipped */
+tracepoint:btrfs:btrfs_find_free_extent_skip_block_group
+{
+    $id = tid;
+    if (@alloc_start[$id] > 0) {
+        @skip_count[$id]++;
+        @reason_count[args->reason]++;
+        
+        printf("│    ✗ Skip: %s", @skip_reason[args->reason]);
+        
+        if (args->bg_start > 0) {
+            printf(" | BG [%llu]", 
+                   args->bg_start);
+        }
+        
+        if (args->error_or_value != 0) {
+            printf(" | info=0x%llx", args->error_or_value);
+        }
+        
+        printf("%s\n", args->hinted ? " (was hinted)" : "");
+    }
+}
+
+/* Successful allocation */
+tracepoint:btrfs:btrfs_reserve_extent
+{
+    $id = tid;
+    if (@alloc_start[$id] > 0) {
+        $duration_us = (nsecs - @alloc_start[$id]) / 1000;
+        
+        printf("└─ [tid %lu] SUCCESS after %llu µs ────────────────────\n",
+               $id, $duration_us);
+        printf("   Allocated: [%llu + %llu bytes] from BG [%llu]\n",
+               args->start,
+               args->len,
+               args->bg_objectid);
+        printf("   Flags: 0x%llx | Loop: %d | Skipped: %d BGs | Root: %llu\n",
+               args->flags,
+               args->loop,
+               @skip_count[$id],
+               @alloc_root[$id]);
+        printf("   Size class: %d | BG size class: %d%s\n\n",
+               args->size_class,
+               args->bg_size_class,
+               args->hinted ? " | Was hinted" : "");
+        
+        @success_time = hist($duration_us);
+        @success_by_loop[args->loop]++;
+        @success_size = hist(args->len);
+        
+        delete(@alloc_start[$id]);
+        delete(@alloc_size[$id]);
+        delete(@alloc_flags[$id]);
+        delete(@alloc_root[$id]);
+        delete(@skip_count[$id]);
+        delete(@loop_count[$id]);
+    }
+}
+
+/* Track allocation failures - when find_free_extent returns without reserve_extent */
+kretprobe:find_free_extent
+{
+    $id = tid;
+    if (@alloc_start[$id] > 0 && retval < 0) {
+        $duration_us = (nsecs - @alloc_start[$id]) / 1000;
+        
+        printf("└─ [%lu] FAILED (ret=%d) after %llu µs ───────────\n",
+               $id, retval, $duration_us);
+        printf("   Size: %llu bytes | Flags: 0x%llx | Root: %llu\n",
+               @alloc_size[$id],
+               @alloc_flags[$id],
+               @alloc_root[$id]);
+        printf("   Loop: %d | Skipped: %d BGs\n\n",
+               @loop_count[$id],
+               @skip_count[$id]);
+        
+        @failed_time = hist($duration_us);
+        @failed_size = hist(@alloc_size[$id]);
+        @failure_errno[retval]++;
+        
+        delete(@alloc_start[$id]);
+        delete(@alloc_size[$id]);
+        delete(@alloc_flags[$id]);
+        delete(@alloc_root[$id]);
+        delete(@skip_count[$id]);
+        delete(@loop_count[$id]);
+    }
+}
+
+END {
+    printf("\n═══════════════════════════════════════════════════\n");
+    printf("Summary:\n");
+    printf("═══════════════════════════════════════════════════\n\n");
+    
+    printf("Skip reasons encountered:\n");
+    $i = 0;
+    while ($i < 10) {
+        if (@reason_count[$i] > 0) {
+            printf("  %-30s: %lld\n", @skip_reason[$i], @reason_count[$i]);
+        }
+        $i++;
+    }
+    
+    printf("\nSuccessful allocations by loop:\n");
+    print(@success_by_loop);
+    
+    printf("\nSuccessful allocation sizes (bytes):\n");
+    print(@success_size);
+    
+    printf("\nSuccessful allocation times (µs):\n");
+    print(@success_time);
+    
+	printf("\nFailed allocation sizes (bytes):\n");
+	print(@failed_size);
+	
+	printf("\nFailed allocation times (µs):\n");
+	print(@failed_time);
+	
+	printf("\nFailure error codes:\n");
+	print(@failure_errno);
+    
+    clear(@skip_reason);
+    clear(@reason_count);
+    clear(@success_time);
+    clear(@success_size);
+    clear(@failed_time);
+    clear(@failed_size);
+    clear(@failure_errno);
+    clear(@success_by_loop);
+    clear(@alloc_start);
+    clear(@alloc_size);
+    clear(@alloc_flags);
+    clear(@alloc_root);
+    clear(@skip_count);
+    clear(@loop_count);
+}
